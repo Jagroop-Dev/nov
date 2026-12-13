@@ -126,13 +126,24 @@ def build_novel(epub, site_url):
             target = resolve(doc_path, value)
             return f"{attr}={quote_char}{file_url(target)}{quote_char}" if target in zip_names and not target.endswith(("html", "htm")) else m.group(0)
 
-        number = len(chapters) + 1
+        body = URL_ATTR.sub(absolutize, body)
         heading = re.search(r"<h[1-3][^>]*>(.*?)</h[1-3]>", body, re.S | re.I)
-        name = titles.get(doc_path) or (strip_tags(heading.group(1)) if heading else "") or f"Chapter {number}"
+        name = titles.get(doc_path) or (strip_tags(heading.group(1)) if heading else "")
+        if not name and chapters and titles:
+            # Not in the table of contents: the rest of a chapter split over several files.
+            chapters[-1]["body"] += body
+            continue
+        number = len(chapters) + 1
+        chapters.append({
+            "name": name or ("Cover" if number == 1 else f"Section {number}"),
+            "path": f"{base}c/{number}.html",
+            "body": body,
+        })
+
+    for number, chapter in enumerate(chapters, 1):
         chapter_file = out / "c" / f"{number}.html"
         chapter_file.parent.mkdir(parents=True, exist_ok=True)
-        chapter_file.write_text(URL_ATTR.sub(absolutize, body), "utf-8")
-        chapters.append({"name": name, "path": f"{base}c/{number}.html"})
+        chapter_file.write_text(chapter.pop("body"), "utf-8")
 
     novel = {**info, "path": base, "chapters": chapters}
     (out / "index.json").write_text(json.dumps(novel, ensure_ascii=False), "utf-8")
